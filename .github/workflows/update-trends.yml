@@ -1,0 +1,44 @@
+name: Update Trends JSON
+
+on:
+  schedule:
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Fetch Google Trends RSS
+        run: |
+          mkdir -p data
+          curl -s "https://trends.google.com/trends/trendingsearches/daily/rss?geo=KR" > trends.xml
+
+      - name: Convert RSS to JSON
+        run: |
+          node <<'EOF'
+          const fs = require('fs');
+          const xml = fs.readFileSync('trends.xml','utf8');
+          const items = [...xml.matchAll(/<title><!\[CDATA\[(.*?)\]\]><\/title>/g)]
+            .slice(1, 11)
+            .map(m => m[1]);
+
+          const data = {
+            updated: new Date().toISOString(),
+            topics: items
+          };
+
+          fs.writeFileSync('data/trends.json', JSON.stringify(data, null, 2));
+          EOF
+
+      - name: Commit & Push
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add data/trends.json
+          git commit -m "auto: update trends" || exit 0
+          git push
